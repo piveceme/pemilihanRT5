@@ -384,12 +384,13 @@ export function SetupGuideModal({
                 yang muncul dan tempelkan pada kolom di atas.
               </li>
               <li>
-                Untuk deploy permanen di server/cloud agar tetap terhubung meski container di-restart,
-                tambahkan juga environment variable{' '}
+                Saat Anda klik <strong>Simpan &amp; Hubungkan</strong> di mode preview, URL otomatis
+                tersimpan ke file konfigurasi proyek sehingga saat web di-deploy sudah langsung
+                terhubung tanpa perlu setting ulang. Anda juga dapat mengisi variabel{' '}
                 <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-xs font-mono">
                   GAS_WEBAPP_URL
                 </code>{' '}
-                dengan URL Web App tersebut pada menu Secrets/Environment hosting Anda.
+                di menu Secrets/Environment bila diperlukan.
               </li>
             </ol>
           </div>

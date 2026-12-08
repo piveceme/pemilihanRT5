@@ -13,6 +13,7 @@ import type {
   VoteRecord,
   VoteSubmission,
 } from '../types/election';
+import gasConfig from '../../gas-config.json';
 
 const STORAGE_GAS_URL = 'pemilu_rt_gas_url';
 const STORAGE_SIM_DATA = 'pemilu_rt_simulation_store_v1';
@@ -448,13 +449,16 @@ export async function initElectionConfig(): Promise<void> {
 export function getGasUrl(): string {
   if (serverGasUrl) return serverGasUrl;
   const envUrl = (import.meta.env.VITE_GAS_WEBAPP_URL as string | undefined) || '';
+  if (envUrl.trim()) return envUrl.trim();
+  const bundledUrl = String((gasConfig as { gasUrl?: string }).gasUrl || '').trim();
+  if (bundledUrl) return bundledUrl;
   try {
     const stored = localStorage.getItem(STORAGE_GAS_URL);
     if (stored && stored.trim()) return stored.trim();
   } catch {
     // ignore storage restrictions
   }
-  return envUrl.trim();
+  return '';
 }
 
 export function getConfigSource(): 'env' | 'server' | 'local' | 'none' {

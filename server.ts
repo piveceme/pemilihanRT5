@@ -9,12 +9,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const DATA_DIR = path.resolve(__dirname, 'data');
-const CONFIG_FILE = path.resolve(DATA_DIR, 'app-config.json');
+const CONFIG_FILE = path.resolve(__dirname, 'gas-config.json');
 
 interface ServerConfig {
   gasUrl: string;
-  updatedAt: string;
 }
 
 /**
@@ -46,7 +44,6 @@ function readPersistedConfig(): ServerConfig | null {
     const parsed = JSON.parse(raw) as Partial<ServerConfig>;
     return {
       gasUrl: parseValidGasUrl(parsed.gasUrl),
-      updatedAt: String(parsed.updatedAt || ''),
     };
   } catch {
     return null;
@@ -54,33 +51,26 @@ function readPersistedConfig(): ServerConfig | null {
 }
 
 function writePersistedConfig(gasUrl: string): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
   const payload: ServerConfig = {
     gasUrl,
-    updatedAt: new Date().toISOString(),
   };
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(payload, null, 2), 'utf8');
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify(payload, null, 2) + '\n', 'utf8');
 }
 
 function getEffectiveGasConfig(): {
   gasUrl: string;
   source: 'env' | 'server' | 'none';
 } {
-  const persisted = readPersistedConfig();
-  if (persisted) {
-    if (persisted.gasUrl) {
-      return { gasUrl: persisted.gasUrl, source: 'server' };
-    }
-    return { gasUrl: '', source: 'none' };
-  }
-
   const envUrl = parseValidGasUrl(
     process.env.GAS_WEBAPP_URL || process.env.VITE_GAS_WEBAPP_URL || ''
   );
   if (envUrl) {
     return { gasUrl: envUrl, source: 'env' };
+  }
+
+  const persisted = readPersistedConfig();
+  if (persisted?.gasUrl) {
+    return { gasUrl: persisted.gasUrl, source: 'server' };
   }
 
   return { gasUrl: '', source: 'none' };
