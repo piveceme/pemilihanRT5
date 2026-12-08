@@ -1,0 +1,6 @@
+{
+  "name": "Pemilu RT Digital",
+  "description": "Aplikasi web pemilihan Ketua RT responsif dengan integrasi Google Spreadsheet melalui Google Apps Script Web App API.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
