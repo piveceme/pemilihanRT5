@@ -99,9 +99,14 @@ export default function App() {
           <button
             type="button"
             onClick={() => setViewMode('voter')}
-            className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-[#071724] dark:text-white whitespace-nowrap shrink-0 text-left"
+            className="inline-flex items-center gap-2.5 font-display text-lg sm:text-xl font-extrabold tracking-tight text-[#071724] dark:text-white whitespace-nowrap shrink-0 text-left"
           >
-            Pemilu RT
+            <img
+              src="/assets/aistudio/e7f42b7a-35ae-4495-a596-cb97916c0e9a_28418b2d.png"
+              alt="Logo RT 05 RW 05"
+              className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 border border-slate-200 dark:border-slate-700 shrink-0"
+            />
+            <span>Pemilu RT</span>
           </button>
 
           <nav
