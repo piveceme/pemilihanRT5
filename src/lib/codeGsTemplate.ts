@@ -142,6 +142,7 @@ function handleVote_(payload) {
   var timestamp = new Date().toISOString();
   SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SUARA)
     .appendRow([timestamp, nama, blokRaw.toUpperCase(), nomorRaw.toUpperCase(), selected.id, selected.nama, deviceId, '']);
+  SpreadsheetApp.flush();
 
   var updatedPublic = buildPublicSummary_();
   return jsonResponse_({
@@ -196,6 +197,7 @@ function handleUpdateVote_(payload) {
       var updatedAt = new Date().toISOString();
       sheet.getRange(i + 2, 5, 1, 2).setValues([[selected.id, selected.nama]]);
       sheet.getRange(i + 2, 8).setValue(updatedAt);
+      SpreadsheetApp.flush();
       var updatedPublic = buildPublicSummary_();
       return jsonResponse_({
         ok: true,

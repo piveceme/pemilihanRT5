@@ -14,7 +14,7 @@ import {
 import { AdminDashboard } from './components/AdminDashboard';
 import { SetupGuideModal } from './components/SetupGuideModal';
 import { VoterPortal } from './components/VoterPortal';
-import { fetchPublicSummary } from './lib/electionService';
+import { fetchPublicSummary, initElectionConfig } from './lib/electionService';
 import { useTheme } from './lib/useTheme';
 import type {
   AdminCredentials,
@@ -68,7 +68,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    loadPublicData();
+    let active = true;
+    (async () => {
+      await initElectionConfig();
+      if (active) {
+        await loadPublicData();
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [loadPublicData]);
 
   const scrollToSection = (sectionId: string) => {
@@ -301,15 +310,17 @@ export default function App() {
       </nav>
 
       {/* Modal Setup Google Apps Script — hanya dapat diakses ketika login sebagai Superadmin */}
-      {isSuperadmin && (
+      {isSuperadmin && adminSession && (
         <SetupGuideModal
           open={setupOpen}
+          creds={adminSession.creds}
           onClose={() => setSetupOpen(false)}
           onConnectionSaved={() => {
             loadPublicData();
             pushToast({
-              type: 'info',
-              title: 'Sumber database diperbarui',
+              type: 'success',
+              title: 'Koneksi database diperbarui',
+              description: 'Seluruh perangkat kini menggunakan konfigurasi database terbaru.',
             });
           }}
         />

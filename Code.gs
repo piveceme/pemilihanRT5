@@ -310,6 +310,7 @@ function handleVote_(payload) {
     deviceId,
     ''
   ]);
+  SpreadsheetApp.flush();
 
   var updatedPublic = buildPublicSummary_();
   return jsonResponse_({
@@ -396,6 +397,7 @@ function handleUpdateVote_(payload) {
       var updatedAt = new Date().toISOString();
       sheet.getRange(i + 2, 5, 1, 2).setValues([[selected.id, selected.nama]]);
       sheet.getRange(i + 2, 8).setValue(updatedAt);
+      SpreadsheetApp.flush();
 
       var updatedPublic = buildPublicSummary_();
       return jsonResponse_({

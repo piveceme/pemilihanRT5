@@ -356,6 +356,10 @@ export function isSafeImageUrl(url: string): boolean {
   }
 }
 
+let serverGasUrl = '';
+let serverConfigSource: 'env' | 'server' | 'none' = 'none';
+let serverApiAvailable = false;
+
 export function validateGasUrl(url: string): { valid: boolean; cleanUrl: string; error?: string } {
   const trimmed = String(url || '').trim();
   if (!trimmed) {
@@ -363,8 +367,23 @@ export function validateGasUrl(url: string): { valid: boolean; cleanUrl: string;
   }
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return { valid: false, cleanUrl: '', error: 'URL harus menggunakan protokol https://.' };
+    if (parsed.protocol !== 'https:') {
+      return {
+        valid: false,
+        cleanUrl: '',
+        error: 'URL Web App Google Apps Script wajib menggunakan protokol https://.',
+      };
+    }
+    if (
+      parsed.hostname !== 'script.google.com' ||
+      (!parsed.pathname.startsWith('/macros/') && !/^\/a\/[^/]+\/macros\//.test(parsed.pathname))
+    ) {
+      return {
+        valid: false,
+        cleanUrl: '',
+        error:
+          'URL harus berasal dari Google Apps Script resmi (https://script.google.com/macros/s/.../exec).',
+      };
     }
     return { valid: true, cleanUrl: parsed.toString() };
   } catch {
@@ -372,19 +391,154 @@ export function validateGasUrl(url: string): { valid: boolean; cleanUrl: string;
   }
 }
 
+export async function initElectionConfig(): Promise<void> {
+  // 1. Cek apakah link dibagikan dengan parameter ?gas=...
+  let paramGasUrl = '';
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawParam = params.get('gas');
+    if (rawParam) {
+      const check = validateGasUrl(rawParam);
+      if (check.valid && check.cleanUrl) {
+        paramGasUrl = check.cleanUrl;
+        localStorage.setItem(STORAGE_GAS_URL, paramGasUrl);
+      }
+      params.delete('gas');
+      const nextSearch = params.toString();
+      const cleanPath = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', cleanPath);
+    }
+  } catch {
+    // ignore URL/storage errors
+  }
+
+  // 2. Ambil konfigurasi bersama dari backend Express (/api/config)
+  try {
+    const res = await fetch(`/api/config?t=${Date.now()}`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      const data = (await res.json()) as {
+        ok?: boolean;
+        gasUrl?: string;
+        source?: 'env' | 'server' | 'none';
+      };
+      if (data.ok) {
+        serverApiAvailable = true;
+        serverGasUrl = String(data.gasUrl || '').trim();
+        serverConfigSource = data.source || 'none';
+        try {
+          if (serverGasUrl) {
+            localStorage.setItem(STORAGE_GAS_URL, serverGasUrl);
+          } else if (!paramGasUrl) {
+            localStorage.removeItem(STORAGE_GAS_URL);
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+  } catch {
+    serverApiAvailable = false;
+  }
+}
+
 export function getGasUrl(): string {
+  if (serverGasUrl) return serverGasUrl;
   const envUrl = (import.meta.env.VITE_GAS_WEBAPP_URL as string | undefined) || '';
   try {
     const stored = localStorage.getItem(STORAGE_GAS_URL);
-    if (stored !== null) return stored.trim();
+    if (stored && stored.trim()) return stored.trim();
   } catch {
     // ignore storage restrictions
   }
   return envUrl.trim();
 }
 
+export function getConfigSource(): 'env' | 'server' | 'local' | 'none' {
+  if (serverGasUrl) return serverConfigSource === 'env' ? 'env' : 'server';
+  if (getGasUrl()) return 'local';
+  return 'none';
+}
+
 export function setGasUrl(url: string): void {
-  localStorage.setItem(STORAGE_GAS_URL, url.trim());
+  const clean = url.trim();
+  if (clean) {
+    localStorage.setItem(STORAGE_GAS_URL, clean);
+  } else {
+    localStorage.removeItem(STORAGE_GAS_URL);
+  }
+}
+
+export async function saveGasConnection(
+  url: string,
+  creds: AdminCredentials
+): Promise<{ gasUrl: string; source: 'env' | 'server' | 'local' | 'none' }> {
+  const check = validateGasUrl(url);
+  if (!check.valid) {
+    throw new Error(check.error || 'URL Google Apps Script tidak valid.');
+  }
+
+  if (serverApiAvailable) {
+    const res = await fetch('/api/config', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        gasUrl: check.cleanUrl,
+        username: creds.username,
+        pin: creds.pin,
+      }),
+    });
+
+    const data = (await res.json()) as {
+      ok?: boolean;
+      code?: string;
+      message?: string;
+      gasUrl?: string;
+      source?: 'env' | 'server' | 'none';
+    };
+
+    if (!res.ok || !data.ok) {
+      const err = new Error(
+        data.message || 'Gagal menyimpan koneksi Google Apps Script di server.'
+      ) as Error & { code?: string };
+      if (data.code) err.code = data.code;
+      throw err;
+    }
+
+    serverGasUrl = String(data.gasUrl || '').trim();
+    serverConfigSource = data.source || 'none';
+    setGasUrl(serverGasUrl);
+    return {
+      gasUrl: serverGasUrl,
+      source: getConfigSource(),
+    };
+  }
+
+  // Fallback jika dijalankan secara statis tanpa Express server
+  if (check.cleanUrl) {
+    const separator = check.cleanUrl.includes('?') ? '&' : '?';
+    const testRes = await fetch(`${check.cleanUrl}${separator}action=public&t=${Date.now()}`, {
+      method: 'GET',
+      redirect: 'follow',
+    });
+    if (!testRes.ok) {
+      throw new Error(`Gagal terhubung ke Apps Script (HTTP ${testRes.status}).`);
+    }
+    const testJson = (await testRes.json()) as { ok?: boolean; message?: string };
+    if (!testJson.ok) {
+      throw new Error(testJson.message || 'Respons Apps Script tidak valid.');
+    }
+  }
+  setGasUrl(check.cleanUrl);
+  return {
+    gasUrl: check.cleanUrl,
+    source: check.cleanUrl ? 'local' : 'none',
+  };
 }
 
 export function getConnectionMode(): ConnectionMode {
@@ -433,22 +587,32 @@ async function postToGas<T>(payload: Record<string, unknown>): Promise<T> {
 
   let res: Response;
   try {
-    res = await fetch(url, {
-      method: 'POST',
-      redirect: 'follow',
-      headers: {
-        'Content-Type': 'text/plain;charset=utf-8',
-      },
-      body: JSON.stringify(payload),
-    });
+    if (serverApiAvailable) {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (!serverGasUrl && url) {
+        headers['X-Gas-Url'] = url;
+      }
+      res = await fetch('/api/gas', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      });
+    } else {
+      res = await fetch(url, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        body: JSON.stringify(payload),
+      });
+    }
   } catch {
     throw new Error(
       'Gagal terhubung ke Google Apps Script. Pastikan deployment Web App diset "Who has access: Anyone" dan izin Google Drive sudah disetujui.'
     );
-  }
-
-  if (!res.ok) {
-    throw new Error(`Koneksi server gagal (HTTP ${res.status}).`);
   }
 
   const rawText = await res.text();
@@ -456,9 +620,16 @@ async function postToGas<T>(payload: Record<string, unknown>): Promise<T> {
   try {
     data = JSON.parse(rawText) as { ok?: boolean; message?: string } & T;
   } catch {
+    if (!res.ok) {
+      throw new Error(`Koneksi server gagal (HTTP ${res.status}).`);
+    }
     throw new Error(
       'Apps Script mengembalikan halaman error/otorisasi (bukan JSON). Buka editor Apps Script, jalankan setupSpreadsheet() untuk menyetujui izin Google Drive, lalu Deploy → New version.'
     );
+  }
+
+  if (!res.ok && !data?.message) {
+    throw new Error(`Koneksi server gagal (HTTP ${res.status}).`);
   }
 
   if (!data.ok) {
@@ -490,17 +661,28 @@ export async function fetchPublicSummary(): Promise<PublicElectionData> {
     };
   }
 
-  const separator = url.includes('?') ? '&' : '?';
-  const res = await fetch(`${url}${separator}action=public&t=${Date.now()}`, {
-    method: 'GET',
-    redirect: 'follow',
-  });
-  if (!res.ok) {
-    throw new Error(`Gagal memuat data dari Google Spreadsheet (HTTP ${res.status}).`);
+  let res: Response;
+  if (serverApiAvailable) {
+    const headers: Record<string, string> = {};
+    if (!serverGasUrl && url) {
+      headers['X-Gas-Url'] = url;
+    }
+    res = await fetch(`/api/gas?t=${Date.now()}`, {
+      method: 'GET',
+      cache: 'no-store',
+      headers,
+    });
+  } else {
+    const separator = url.includes('?') ? '&' : '?';
+    res = await fetch(`${url}${separator}action=public&t=${Date.now()}`, {
+      method: 'GET',
+      redirect: 'follow',
+    });
   }
+
   const data = await res.json();
-  if (!data.ok) {
-    throw new Error(data.message || 'Respons Google Apps Script tidak valid.');
+  if (!res.ok || !data.ok) {
+    throw new Error(data.message || `Gagal memuat data dari Google Spreadsheet (HTTP ${res.status}).`);
   }
   return {
     mode: 'sheets',

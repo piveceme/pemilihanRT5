@@ -109,7 +109,7 @@ export function VoterPortal({
     return () => {
       active = false;
     };
-  }, [deviceId]);
+  }, [deviceId, data.mode]);
 
   useEffect(() => {
     if (!receipt) {

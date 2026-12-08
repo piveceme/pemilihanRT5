@@ -697,6 +697,29 @@ export function AdminDashboard({
         </div>
       </div>
 
+      {dashboard.mode === 'simulation' && (
+        <div className="bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5 text-xs sm:text-sm text-amber-950 dark:text-amber-100">
+            <p className="font-semibold">
+              Mode Simulasi Lokal Aktif — Data Hanya Tersimpan di Perangkat Ini
+            </p>
+            <p className="text-xs text-amber-800 dark:text-amber-300/90 leading-relaxed">
+              Suara yang diisi dari HP atau perangkat lain tidak akan masuk ke Google Spreadsheet
+              sebelum URL Web App Google Apps Script dihubungkan.
+            </p>
+          </div>
+          {isSuperadmin && (
+            <button
+              type="button"
+              onClick={onOpenSetup}
+              className="min-h-[38px] px-4 py-1.5 text-xs font-semibold text-white bg-[#071724] hover:bg-[#102638] dark:bg-white dark:text-[#071724] rounded-full transition-colors whitespace-nowrap shrink-0"
+            >
+              Hubungkan Spreadsheet
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 4-Column KPI Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white dark:bg-[#0F1B26] border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
